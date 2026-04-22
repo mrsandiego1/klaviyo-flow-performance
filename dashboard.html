@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Klaviyo Flow Performance Comparison | Windy City Novelties</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #273449;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --good: #22c55e;
+    --bad: #ef4444;
+    --warn: #f59e0b;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  h1 { margin: 0 0 4px 0; font-size: 26px; }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .value { font-size: 24px; font-weight: 600; margin-top: 6px; }
+  .kpi .change { font-size: 12px; margin-top: 4px; }
+  .up { color: var(--good); }
+  .down { color: var(--bad); }
+  .flat { color: var(--muted); }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card h3 {
+    margin: 0 0 12px 0;
+    font-size: 15px;
+    color: var(--text);
+  }
+  .chart-wrap { position: relative; height: 280px; }
+  .chart-wrap.tall { height: 340px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  th, td {
+    padding: 8px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+  tr:hover td { background: var(--panel2); }
+  .section-title {
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin: 4px 0 12px 0;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .pill.up { background: rgba(34, 197, 94, 0.15); color: var(--good); }
+  .pill.down { background: rgba(239, 68, 68, 0.15); color: var(--bad); }
+  .pill.flat { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
+  .callout {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(34, 197, 94, 0.05));
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+  }
+  .callout h3 { margin: 0 0 8px 0; font-size: 15px; color: var(--accent); }
+  .callout ul { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+  .callout li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Klaviyo Flow Performance: Jan to Apr 2026</h1>
+<div class="subtitle">Windy City Novelties. Compares open rate, click rate, orders, and revenue across months to surface the impact of recent changes.</div>
+
+<div class="callout">
+  <h3>Key Takeaways</h3>
+  <ul id="takeaways"></ul>
+</div>
+
+<div class="kpi-row" id="kpiRow"></div>
+
+<div class="grid">
+  <div class="card">
+    <h3>Total Flow Revenue by Month</h3>
+    <div class="chart-wrap"><canvas id="revenueChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>Total Orders from Flows by Month</h3>
+    <div class="chart-wrap"><canvas id="ordersChart"></canvas></div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h3>Average Open Rate by Flow</h3>
+    <div class="chart-wrap tall"><canvas id="openRateChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>Average Click Rate by Flow</h3>
+    <div class="chart-wrap tall"><canvas id="clickRateChart"></canvas></div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 24px;">
+  <h3>Revenue by Flow by Month</h3>
+  <div class="chart-wrap tall"><canvas id="flowRevenueChart"></canvas></div>
+</div>
+
+<div class="card">
+  <h3>January vs April: Flow-Level Change</h3>
+  <div class="section-title">Percentage change from first month of data (Jan) to most recent (Apr)</div>
+  <table id="compareTable">
+    <thead>
+      <tr>
+        <th>Flow</th>
+        <th>Open Rate</th>
+        <th>Click Rate</th>
+        <th>Orders</th>
+        <th>Revenue</th>
+        <th>Revenue / Recipient</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+// Raw data parsed from CSV
+const rows = [
+  ["January 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 1",335,0.51051,0.05405,0.00601,3,137.87],
+  ["January 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 2",594,0.41319,0.02604,0.00868,10,1164.82],
+  ["January 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 1",569,0.36429,0.01964,0.01429,2,176.12],
+  ["January 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 2",724,0.43159,0.01551,0.00987,10,790.18],
+  ["January 2026","Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY","Browse Abandonment: Email #1",0,0.0,0.0,0.0,0,0.0],
+  ["January 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 30 Days",151,0.28188,0.00671,0.01342,0,0.0],
+  ["January 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 45 Days",362,0.28333,0.01389,0.00833,1,14.61],
+  ["January 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 2",745,0.28649,0.00819,0.00546,1,24.94],
+  ["January 2026","Email & SMS","15% Email SMS",47,0.10638,0.0,0.02128,0,0.0],
+  ["January 2026","Email & SMS","WCN Popup Email",638,0.20867,0.02247,0.01284,10,850.37],
+  ["February 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 1",795,0.40176,0.05542,0.00882,9,3275.82],
+  ["February 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 2",1248,0.35743,0.04257,0.00402,21,3900.48],
+  ["February 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 1",1271,0.28051,0.02219,0.00872,9,1116.17],
+  ["February 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 2",1562,0.3668,0.01544,0.00708,6,296.77],
+  ["February 2026","Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY","Browse Abandonment: Email #1",198,0.43434,0.15152,0.00505,2,2469.5],
+  ["February 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 30 Days",695,0.29726,0.01299,0.01587,2,188.92],
+  ["February 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 45 Days",546,0.34438,0.01657,0.01657,2,46.8],
+  ["February 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 2",1334,0.25716,0.01131,0.00151,3,1368.0],
+  ["February 2026","Email & SMS","15% Email SMS",80,0.23077,0.0,0.0,1,15.39],
+  ["February 2026","Email & SMS","WCN Popup Email",1407,0.22701,0.03592,0.00575,21,1526.45],
+  ["March 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 1",765,0.29659,0.04856,0.00394,7,534.94],
+  ["March 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 2",1172,0.29804,0.02733,0.00769,13,2858.29],
+  ["March 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 1",1205,0.27569,0.02089,0.00752,7,442.27],
+  ["March 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 2",1478,0.3408,0.0129,0.0129,5,284.84],
+  ["March 2026","Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY","Browse Abandonment: Email #1",2528,0.46686,0.25303,0.00445,4,2593.61],
+  ["March 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 30 Days",644,0.27301,0.0156,0.00156,2,134.59],
+  ["March 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 45 Days",698,0.28879,0.01724,0.00718,2,69.67],
+  ["March 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 2",1395,0.27574,0.01368,0.00648,5,91.35],
+  ["March 2026","Email & SMS","15% Email SMS",41,0.23077,0.02564,0.0,0,0.0],
+  ["March 2026","Email & SMS","WCN Popup Email",1378,0.21219,0.02276,0.00808,18,1930.23],
+  ["April 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 1",483,0.29668,0.06224,0.00415,2,69.37],
+  ["April 2026","Abandoned Cart Reminder - SHOPIFY","Abandoned Cart: Email 2",763,0.24211,0.02632,0.00132,5,1940.65],
+  ["April 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 1",859,0.2538,0.0152,0.00234,3,313.4],
+  ["April 2026","Abandoned Checkout Reminder - SHOPIFY","Abandoned Cart: Email 2",1057,0.23814,0.02372,0.0038,8,762.01],
+  ["April 2026","Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY","Browse Abandonment: Email #1",1593,0.4704,0.25461,0.00127,2,574.09],
+  ["April 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 30 Days",394,0.25445,0.01527,0.01018,0,0.0],
+  ["April 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 1, 45 Days",432,0.25463,0.01852,0.00926,1,73.43],
+  ["April 2026","Customer Winback - A/B Test Time Delay - SHOPIFY","Customer Winback: Email 2",880,0.26993,0.01595,0.00114,1,26.04],
+  ["April 2026","Email & SMS","15% Email SMS",46,0.17778,0.0,0.02222,0,0.0],
+  ["April 2026","Email & SMS","WCN Popup Email",965,0.21429,0.03046,0.0042,36,1985.03]
+];
+
+const months = ["January 2026","February 2026","March 2026","April 2026"];
+const monthShort = ["Jan","Feb","Mar","Apr"];
+
+// Shorten flow names
+const flowAliases = {
+  "Abandoned Cart Reminder - SHOPIFY": "Abandoned Cart",
+  "Abandoned Checkout Reminder - SHOPIFY": "Abandoned Checkout",
+  "Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY": "Browse Abandonment",
+  "Customer Winback - A/B Test Time Delay - SHOPIFY": "Customer Winback",
+  "Email & SMS": "Welcome Popup (Email & SMS)"
+};
+const flowList = Object.keys(flowAliases);
+
+// Aggregate
+function aggregate() {
+  const byMonth = {};
+  const byMonthFlow = {};
+  months.forEach(m => {
+    byMonth[m] = { recipients:0, orders:0, revenue:0, weightedOpen:0, weightedClick:0 };
+    byMonthFlow[m] = {};
+    flowList.forEach(f => {
+      byMonthFlow[m][f] = { recipients:0, orders:0, revenue:0, weightedOpen:0, weightedClick:0 };
+    });
+  });
+  rows.forEach(r => {
+    const [month, flow, msg, recip, open, click, unsub, orders, rev] = r;
+    byMonth[month].recipients += recip;
+    byMonth[month].orders += orders;
+    byMonth[month].revenue += rev;
+    byMonth[month].weightedOpen += open * recip;
+    byMonth[month].weightedClick += click * recip;
+    byMonthFlow[month][flow].recipients += recip;
+    byMonthFlow[month][flow].orders += orders;
+    byMonthFlow[month][flow].revenue += rev;
+    byMonthFlow[month][flow].weightedOpen += open * recip;
+    byMonthFlow[month][flow].weightedClick += click * recip;
+  });
+  return { byMonth, byMonthFlow };
+}
+
+const { byMonth, byMonthFlow } = aggregate();
+
+// KPI cards
+function pct(x) { return (x*100).toFixed(2) + "%"; }
+function money(x) { return "$" + x.toLocaleString(undefined, {maximumFractionDigits:0}); }
+function change(a, b) {
+  if (a === 0) return { text: "n/a", cls: "flat" };
+  const d = (b - a) / a;
+  const cls = d > 0.01 ? "up" : d < -0.01 ? "down" : "flat";
+  const arrow = d > 0.01 ? "↑" : d < -0.01 ? "↓" : "→";
+  return { text: `${arrow} ${(d*100).toFixed(1)}% vs Jan`, cls };
+}
+
+const kpiData = [
+  {
+    label: "Total Flow Revenue",
+    value: money(byMonth["April 2026"].revenue),
+    change: change(byMonth["January 2026"].revenue, byMonth["April 2026"].revenue)
+  },
+  {
+    label: "Total Orders",
+    value: byMonth["April 2026"].orders.toLocaleString(),
+    change: change(byMonth["January 2026"].orders, byMonth["April 2026"].orders)
+  },
+  {
+    label: "Avg Open Rate",
+    value: pct(byMonth["April 2026"].weightedOpen / byMonth["April 2026"].recipients),
+    change: change(
+      byMonth["January 2026"].weightedOpen / byMonth["January 2026"].recipients,
+      byMonth["April 2026"].weightedOpen / byMonth["April 2026"].recipients
+    )
+  },
+  {
+    label: "Avg Click Rate",
+    value: pct(byMonth["April 2026"].weightedClick / byMonth["April 2026"].recipients),
+    change: change(
+      byMonth["January 2026"].weightedClick / byMonth["January 2026"].recipients,
+      byMonth["April 2026"].weightedClick / byMonth["April 2026"].recipients
+    )
+  },
+  {
+    label: "Revenue per Recipient",
+    value: "$" + (byMonth["April 2026"].revenue / byMonth["April 2026"].recipients).toFixed(2),
+    change: change(
+      byMonth["January 2026"].revenue / byMonth["January 2026"].recipients,
+      byMonth["April 2026"].revenue / byMonth["April 2026"].recipients
+    )
+  }
+];
+
+document.getElementById("kpiRow").innerHTML = kpiData.map(k =>
+  `<div class="kpi">
+    <div class="label">${k.label}</div>
+    <div class="value">${k.value}</div>
+    <div class="change ${k.change.cls}">${k.change.text}</div>
+  </div>`
+).join("");
+
+// Takeaways (auto generated)
+const takeaways = [];
+const janRev = byMonth["January 2026"].revenue;
+const febRev = byMonth["February 2026"].revenue;
+const aprRev = byMonth["April 2026"].revenue;
+const peakMonth = months.reduce((a,b) => byMonth[a].revenue > byMonth[b].revenue ? a : b);
+takeaways.push(`Flow revenue peaked in <b>${peakMonth.split(" ")[0]}</b> at ${money(byMonth[peakMonth].revenue)} (${((byMonth[peakMonth].revenue/janRev-1)*100).toFixed(0)}% above January).`);
+const browseJan = byMonthFlow["January 2026"]["Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY"];
+const browseApr = byMonthFlow["April 2026"]["Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY"];
+if (browseJan.recipients === 0 && browseApr.recipients > 0) {
+  takeaways.push(`<b>Browse Abandonment</b> flow activated after January. It is now driving healthy volume (${browseApr.recipients.toLocaleString()} recipients in April) with a strong click rate near 25%.`);
+}
+const popupApr = byMonthFlow["April 2026"]["Email & SMS"];
+const popupJan = byMonthFlow["January 2026"]["Email & SMS"];
+if (popupApr.orders > popupJan.orders) {
+  takeaways.push(`<b>Welcome Popup</b> orders grew from ${popupJan.orders} in January to ${popupApr.orders} in April. Conversion per recipient improved notably.`);
+}
+const winbackJan = byMonthFlow["January 2026"]["Customer Winback - A/B Test Time Delay - SHOPIFY"];
+const winbackApr = byMonthFlow["April 2026"]["Customer Winback - A/B Test Time Delay - SHOPIFY"];
+takeaways.push(`<b>Customer Winback</b> remains the weakest flow. April orders: ${winbackApr.orders}, revenue: ${money(winbackApr.revenue)}. Worth revisiting offer or segmentation.`);
+const abandonedApr = byMonthFlow["April 2026"]["Abandoned Cart Reminder - SHOPIFY"].revenue + byMonthFlow["April 2026"]["Abandoned Checkout Reminder - SHOPIFY"].revenue;
+const abandonedFeb = byMonthFlow["February 2026"]["Abandoned Cart Reminder - SHOPIFY"].revenue + byMonthFlow["February 2026"]["Abandoned Checkout Reminder - SHOPIFY"].revenue;
+takeaways.push(`<b>Abandoned Cart / Checkout</b> revenue cooled from ${money(abandonedFeb)} in February to ${money(abandonedApr)} in April (could be seasonal traffic drop, check session volume upstream).`);
+document.getElementById("takeaways").innerHTML = takeaways.map(t => `<li>${t}</li>`).join("");
+
+// Charts
+Chart.defaults.color = "#cbd5e1";
+Chart.defaults.borderColor = "#334155";
+
+const flowColors = {
+  "Abandoned Cart Reminder - SHOPIFY": "#38bdf8",
+  "Abandoned Checkout Reminder - SHOPIFY": "#a78bfa",
+  "Browse Abandonment - VIEWED COLLECTION - V3 - SHOPIFY": "#22c55e",
+  "Customer Winback - A/B Test Time Delay - SHOPIFY": "#f59e0b",
+  "Email & SMS": "#ec4899"
+};
+
+// Revenue chart
+new Chart(document.getElementById("revenueChart"), {
+  type: "bar",
+  data: {
+    labels: monthShort,
+    datasets: [{
+      label: "Total Flow Revenue",
+      data: months.map(m => byMonth[m].revenue),
+      backgroundColor: "#38bdf8"
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { ticks: { callback: v => "$" + v.toLocaleString() } }
+    }
+  }
+});
+
+// Orders chart
+new Chart(document.getElementById("ordersChart"), {
+  type: "bar",
+  data: {
+    labels: monthShort,
+    datasets: [{
+      label: "Orders",
+      data: months.map(m => byMonth[m].orders),
+      backgroundColor: "#22c55e"
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } }
+  }
+});
+
+// Open Rate per flow line chart
+new Chart(document.getElementById("openRateChart"), {
+  type: "line",
+  data: {
+    labels: monthShort,
+    datasets: flowList.map(f => ({
+      label: flowAliases[f],
+      data: months.map(m => {
+        const d = byMonthFlow[m][f];
+        return d.recipients > 0 ? (d.weightedOpen / d.recipients) * 100 : null;
+      }),
+      borderColor: flowColors[f],
+      backgroundColor: flowColors[f] + "33",
+      tension: 0.25,
+      spanGaps: true
+    }))
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+    scales: { y: { ticks: { callback: v => v.toFixed(0) + "%" } } }
+  }
+});
+
+// Click Rate per flow
+new Chart(document.getElementById("clickRateChart"), {
+  type: "line",
+  data: {
+    labels: monthShort,
+    datasets: flowList.map(f => ({
+      label: flowAliases[f],
+      data: months.map(m => {
+        const d = byMonthFlow[m][f];
+        return d.recipients > 0 ? (d.weightedClick / d.recipients) * 100 : null;
+      }),
+      borderColor: flowColors[f],
+      backgroundColor: flowColors[f] + "33",
+      tension: 0.25,
+      spanGaps: true
+    }))
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+    scales: { y: { ticks: { callback: v => v.toFixed(1) + "%" } } }
+  }
+});
+
+// Revenue by flow stacked
+new Chart(document.getElementById("flowRevenueChart"), {
+  type: "bar",
+  data: {
+    labels: monthShort,
+    datasets: flowList.map(f => ({
+      label: flowAliases[f],
+      data: months.map(m => byMonthFlow[m][f].revenue),
+      backgroundColor: flowColors[f]
+    }))
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } } },
+    scales: {
+      x: { stacked: true },
+      y: { stacked: true, ticks: { callback: v => "$" + v.toLocaleString() } }
+    }
+  }
+});
+
+// Compare Table
+function pctChangeCell(a, b) {
+  if (!a || a === 0) {
+    if (b > 0) return `<td><span class="pill up">new</span></td>`;
+    return `<td><span class="pill flat">—</span></td>`;
+  }
+  const d = (b - a) / a;
+  const cls = d > 0.03 ? "up" : d < -0.03 ? "down" : "flat";
+  const arrow = d > 0.03 ? "↑" : d < -0.03 ? "↓" : "→";
+  return `<td><span class="pill ${cls}">${arrow} ${(d*100).toFixed(1)}%</span></td>`;
+}
+const tbody = document.querySelector("#compareTable tbody");
+tbody.innerHTML = flowList.map(f => {
+  const j = byMonthFlow["January 2026"][f];
+  const a = byMonthFlow["April 2026"][f];
+  const jOpen = j.recipients > 0 ? j.weightedOpen / j.recipients : 0;
+  const aOpen = a.recipients > 0 ? a.weightedOpen / a.recipients : 0;
+  const jClick = j.recipients > 0 ? j.weightedClick / j.recipients : 0;
+  const aClick = a.recipients > 0 ? a.weightedClick / a.recipients : 0;
+  const jRPR = j.recipients > 0 ? j.revenue / j.recipients : 0;
+  const aRPR = a.recipients > 0 ? a.revenue / a.recipients : 0;
+  return `<tr>
+    <td>${flowAliases[f]}</td>
+    ${pctChangeCell(jOpen, aOpen)}
+    ${pctChangeCell(jClick, aClick)}
+    ${pctChangeCell(j.orders, a.orders)}
+    ${pctChangeCell(j.revenue, a.revenue)}
+    ${pctChangeCell(jRPR, aRPR)}
+  </tr>`;
+}).join("");
+</script>
+
+</body>
+</html>
